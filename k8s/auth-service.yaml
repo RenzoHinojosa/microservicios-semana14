@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: Service
+metadata: {name: auth-service, namespace: microservices}
+spec:
+  selector: {app: auth-service}
+  ports: [{name: http, port: 8000, targetPort: 8000}]
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: auth-service, namespace: microservices}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: auth-service}}
+  template:
+    metadata: {labels: {app: auth-service}}
+    spec:
+      containers:
+        - name: auth
+          image: auth-service:local
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 8000}]
+          env:
+            - {name: DB_HOST, valueFrom: {configMapKeyRef: {name: services-config, key: DB_HOST_AUTH}}}
+            - {name: DB_NAME, valueFrom: {configMapKeyRef: {name: services-config, key: AUTH_DB_NAME}}}
+            - {name: DB_USER, valueFrom: {configMapKeyRef: {name: services-config, key: AUTH_DB_USER}}}
+            - {name: DB_PASSWORD, valueFrom: {secretKeyRef: {name: services-secret, key: AUTH_DB_PASSWORD}}}
+            - {name: DB_PORT, valueFrom: {configMapKeyRef: {name: services-config, key: DB_PORT}}}
+            - {name: JWT_SECRET, valueFrom: {secretKeyRef: {name: services-secret, key: JWT_SECRET}}}
+            - {name: JWT_TTL_SECONDS, valueFrom: {configMapKeyRef: {name: services-config, key: JWT_TTL_SECONDS}}}
+            - {name: DEMO_USERNAME, valueFrom: {configMapKeyRef: {name: services-config, key: DEMO_USERNAME}}}
+            - {name: DEMO_PASSWORD, valueFrom: {secretKeyRef: {name: services-secret, key: DEMO_PASSWORD}}}
+          readinessProbe: {httpGet: {path: /health/, port: 8000}, initialDelaySeconds: 10, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /health/, port: 8000}, initialDelaySeconds: 20, periodSeconds: 10}
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: 500m, memory: 384Mi}}

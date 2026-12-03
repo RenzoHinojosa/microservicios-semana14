@@ -1,0 +1,4 @@
+Django>=5.1,<5.3
+gunicorn>=23,<24
+PyJWT>=2.9,<3
+psycopg[binary]>=3.2,<4

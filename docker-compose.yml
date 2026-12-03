@@ -1,0 +1,78 @@
+services:
+  auth-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_AUTH_DB:-authdb}
+      POSTGRES_USER: ${POSTGRES_AUTH_USER:-authuser}
+      POSTGRES_PASSWORD: ${POSTGRES_AUTH_PASSWORD:-authpass_dev}
+    volumes: [auth-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [auth-net]
+    restart: unless-stopped
+
+  catalog-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_CATALOG_DB:-catalogdb}
+      POSTGRES_USER: ${POSTGRES_CATALOG_USER:-cataloguser}
+      POSTGRES_PASSWORD: ${POSTGRES_CATALOG_PASSWORD:-catalogpass_dev}
+    volumes: [catalog-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [catalog-net]
+    restart: unless-stopped
+
+  auth-service:
+    build: ./auth-service
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_AUTH_USER:-authuser}:${POSTGRES_AUTH_PASSWORD:-authpass_dev}@auth-db:5432/${POSTGRES_AUTH_DB:-authdb}
+      JWT_SECRET: ${JWT_SECRET:-local-only-change-this-secret}
+      JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-3600}
+      DEMO_USERNAME: ${DEMO_USERNAME:-demo}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-demo123}
+    ports: ["${AUTH_HOST_PORT:-8001}:8000"]
+    depends_on:
+      auth-db: {condition: service_healthy}
+    networks: [auth-net, edge-net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  catalog-service:
+    build: ./catalog-service
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_CATALOG_USER:-cataloguser}:${POSTGRES_CATALOG_PASSWORD:-catalogpass_dev}@catalog-db:5432/${POSTGRES_CATALOG_DB:-catalogdb}
+      JWT_SECRET: ${JWT_SECRET:-local-only-change-this-secret}
+      AUTH_SERVICE_URL: ${AUTH_SERVICE_URL:-http://auth-service:8000}
+      DJANGO_SECRET_KEY: local-catalog-key-change-before-deploying
+    ports: ["${CATALOG_HOST_PORT:-8002}:8000"]
+    depends_on:
+      catalog-db: {condition: service_healthy}
+      auth-service: {condition: service_healthy}
+    networks: [catalog-net, edge-net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=3)"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  auth-data:
+  catalog-data:
+networks:
+  auth-net: {}
+  catalog-net: {}
+  edge-net: {}
